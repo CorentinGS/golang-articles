@@ -27,7 +27,7 @@ func (f *FakeStore) Create(_ context.Context, url, note string) (links.Link, err
 
 // List returns the saved links, newest first.
 func (f *FakeStore) List(context.Context) ([]links.Link, error) {
-	out := make([]links.Link, 0, len(f.links))
+	var out []links.Link // nil when empty, like the Postgres store
 	for i := len(f.links) - 1; i >= 0; i-- {
 		out = append(out, f.links[i])
 	}

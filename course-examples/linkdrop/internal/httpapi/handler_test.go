@@ -129,3 +129,12 @@ func TestListLinks_ReturnsNewestFirst(t *testing.T) {
 func (brokenStore) List(context.Context) ([]links.Link, error) {
 	return nil, errors.New("dial tcp 10.0.0.7:5432: connection refused")
 }
+
+func TestListLinks_EmptyIsAnArray(t *testing.T) {
+	res := do(newHandler(&linkstest.FakeStore{}), http.MethodGet, "/links", "")
+
+	body, _ := io.ReadAll(res.Body)
+	if got := strings.TrimSpace(string(body)); got != "[]" {
+		t.Errorf("GET /links on an empty store = %s; want []", got)
+	}
+}

@@ -55,6 +55,9 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}
+	if ls == nil {
+		ls = []links.Link{} // JSON clients expect [], not null
+	}
 	writeJSON(w, http.StatusOK, ls)
 }
 
