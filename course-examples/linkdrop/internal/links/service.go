@@ -11,6 +11,7 @@ var ErrDuplicateURL = errors.New("duplicate URL")
 // Store is what the service needs from storage.
 type Store interface {
 	Create(ctx context.Context, url, note string) (Link, error)
+	List(ctx context.Context) ([]Link, error)
 }
 
 // Service applies Linkdrop's rules before anything reaches the store.
@@ -29,4 +30,9 @@ func (s *Service) Create(ctx context.Context, rawURL, note string) (Link, error)
 		return Link{}, err
 	}
 	return s.store.Create(ctx, u, note)
+}
+
+// List returns every saved link, newest first.
+func (s *Service) List(ctx context.Context) ([]Link, error) {
+	return s.store.List(ctx)
 }
