@@ -2,23 +2,35 @@ package links
 
 import "testing"
 
-func TestValidateURL_AcceptsHTTPS(t *testing.T) {
-	err := ValidateURL("https://example.com")
-	if err != nil {
-		t.Errorf("ValidateURL(%q) = %v; want nil", "https://example.com", err)
+func TestNormalizeURL(t *testing.T) {
+	tests := []struct {
+		name    string
+		raw     string
+		want    string
+		wantErr bool
+	}{
+		{name: "https URL", raw: "https://example.com", want: "https://example.com"},
+		{name: "plain text", raw: "not-a-url", wantErr: true},
+		{name: "missing host", raw: "https://", wantErr: true},
+		{name: "surrounding whitespace", raw: "  https://example.com\n", want: "https://example.com"},
+		{name: "uppercase scheme and host", raw: "HTTPS://Example.COM/Path", want: "https://example.com/Path"},
+		{name: "ftp scheme", raw: "ftp://example.com", wantErr: true},
 	}
-}
-
-func TestValidateURL_RejectsPlainText(t *testing.T) {
-	err := ValidateURL("not-a-url")
-	if err == nil {
-		t.Errorf("ValidateURL(%q) = nil; want an error", "not-a-url")
-	}
-}
-
-func TestValidateURL_RejectsMissingHost(t *testing.T) {
-	err := ValidateURL("https://")
-	if err == nil {
-		t.Errorf("ValidateURL(%q) = nil; want an error", "https://")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := NormalizeURL(tt.raw)
+			if tt.wantErr {
+				if err == nil {
+					t.Fatalf("NormalizeURL(%q) = %q, nil; want an error", tt.raw, got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("NormalizeURL(%q) returned error: %v", tt.raw, err)
+			}
+			if got != tt.want {
+				t.Errorf("NormalizeURL(%q) = %q; want %q", tt.raw, got, tt.want)
+			}
+		})
 	}
 }
