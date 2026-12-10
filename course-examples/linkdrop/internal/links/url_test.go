@@ -1,6 +1,9 @@
 package links
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 func TestNormalizeURL(t *testing.T) {
 	tests := []struct {
@@ -20,8 +23,8 @@ func TestNormalizeURL(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := NormalizeURL(tt.raw)
 			if tt.wantErr {
-				if err == nil {
-					t.Fatalf("NormalizeURL(%q) = %q, nil; want an error", tt.raw, got)
+				if !errors.Is(err, ErrInvalidURL) {
+					t.Fatalf("NormalizeURL(%q) = %q, %v; want ErrInvalidURL", tt.raw, got, err)
 				}
 				return
 			}

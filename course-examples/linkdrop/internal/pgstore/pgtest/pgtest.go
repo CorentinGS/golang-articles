@@ -1,8 +1,10 @@
-// Package pgtest starts disposable Postgres databases for tests.
+// Package pgtest starts a disposable Postgres database for a test package.
 package pgtest
 
 import (
+	"context"
 	"database/sql"
+	"fmt"
 	"testing"
 
 	"github.com/testcontainers/testcontainers-go"
@@ -11,37 +13,45 @@ import (
 	"example.com/linkdrop/internal/pgstore"
 )
 
-// New starts a Postgres container, creates the schema and returns an
-// open connection. The container is removed when the test ends.
-// With -short, the test is skipped instead.
-func New(t *testing.T) *sql.DB {
-	t.Helper()
-	if testing.Short() {
-		t.Skip("starts a Postgres container; skipped with -short")
-	}
-
-	ctr, err := postgres.Run(t.Context(), "postgres:18-alpine",
+// Start starts a Postgres container, creates the schema and returns an
+// open connection. Call it once from TestMain, and call stop when the
+// tests are done. If the test binary dies first, Ryuk removes the container.
+func Start(ctx context.Context) (db *sql.DB, stop func(), err error) {
+	ctr, err := postgres.Run(ctx, "postgres:18-alpine",
 		postgres.WithDatabase("linkdrop"),
 		postgres.WithUsername("linkdrop"),
 		postgres.WithPassword("linkdrop"),
 		postgres.BasicWaitStrategies(),
 	)
-	testcontainers.CleanupContainer(t, ctr)
 	if err != nil {
-		t.Fatalf("start postgres: %v", err)
+		_ = testcontainers.TerminateContainer(ctr)
+		return nil, nil, fmt.Errorf("start postgres: %w", err)
 	}
-	dsn, err := ctr.ConnectionString(t.Context(), "sslmode=disable")
-	if err != nil {
-		t.Fatalf("connection string: %v", err)
-	}
+	stopContainer := func() { _ = testcontainers.TerminateContainer(ctr) }
 
-	db, err := pgstore.Open(t.Context(), dsn)
+	dsn, err := ctr.ConnectionString(ctx, "sslmode=disable")
 	if err != nil {
-		t.Fatalf("open: %v", err)
+		stopContainer()
+		return nil, nil, fmt.Errorf("connection string: %w", err)
 	}
-	t.Cleanup(func() { db.Close() })
-	if err := pgstore.Migrate(t.Context(), db); err != nil {
-		t.Fatalf("migrate: %v", err)
+	db, err = pgstore.Open(ctx, dsn)
+	if err != nil {
+		stopContainer()
+		return nil, nil, fmt.Errorf("open: %w", err)
 	}
-	return db
+	if err := pgstore.Migrate(ctx, db); err != nil {
+		db.Close()
+		stopContainer()
+		return nil, nil, fmt.Errorf("migrate: %w", err)
+	}
+	return db, func() { db.Close(); stopContainer() }, nil
+}
+
+// Reset empties every table, so the calling test starts from a clean
+// database. Tests that share one database must not run in parallel.
+func Reset(t *testing.T, db *sql.DB) {
+	t.Helper()
+	if _, err := db.ExecContext(t.Context(), "TRUNCATE links"); err != nil {
+		t.Fatalf("reset database: %v", err)
+	}
 }

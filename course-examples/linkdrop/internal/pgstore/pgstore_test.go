@@ -1,6 +1,10 @@
 package pgstore_test
 
 import (
+	"context"
+	"database/sql"
+	"flag"
+	"log"
 	"testing"
 
 	"example.com/linkdrop/internal/links"
@@ -9,13 +13,28 @@ import (
 	"example.com/linkdrop/internal/pgstore/pgtest"
 )
 
-func TestStore(t *testing.T) {
-	db := pgtest.New(t)
+// testDB is shared by every test in this package. It stays nil with -short.
+var testDB *sql.DB
 
-	linkstest.RunStoreContract(t, func(t *testing.T) links.Store {
-		if _, err := db.ExecContext(t.Context(), "TRUNCATE links"); err != nil {
-			t.Fatalf("empty the links table: %v", err)
+func TestMain(m *testing.M) {
+	flag.Parse() // testing.Short reads the -short flag
+	if !testing.Short() {
+		db, stop, err := pgtest.Start(context.Background())
+		if err != nil {
+			log.Fatal(err)
 		}
-		return pgstore.New(db)
+		defer stop()
+		testDB = db
+	}
+	m.Run()
+}
+
+func TestStore(t *testing.T) {
+	if testDB == nil {
+		t.Skip("needs Postgres; skipped with -short")
+	}
+	linkstest.RunStoreContract(t, func(t *testing.T) links.Store {
+		pgtest.Reset(t, testDB)
+		return pgstore.New(testDB)
 	})
 }

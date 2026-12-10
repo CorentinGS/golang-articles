@@ -1,7 +1,11 @@
 package httpapi_test
 
 import (
+	"context"
+	"database/sql"
+	"flag"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 	"testing"
@@ -12,11 +16,32 @@ import (
 	"example.com/linkdrop/internal/pgstore/pgtest"
 )
 
+// testDB is shared by the end-to-end tests. It stays nil with -short,
+// and the handler tests that use the fake never touch it.
+var testDB *sql.DB
+
+func TestMain(m *testing.M) {
+	flag.Parse() // testing.Short reads the -short flag
+	if !testing.Short() {
+		db, stop, err := pgtest.Start(context.Background())
+		if err != nil {
+			log.Fatal(err)
+		}
+		defer stop()
+		testDB = db
+	}
+	m.Run()
+}
+
 // newRealHandler wires the handler to the service and a Postgres store,
-// the same way cmd/linkdrop does.
+// the same way cmd/linkdrop does, on an empty database.
 func newRealHandler(t *testing.T) http.Handler {
 	t.Helper()
-	return httpapi.NewHandler(links.NewService(pgstore.New(pgtest.New(t))))
+	if testDB == nil {
+		t.Skip("needs Postgres; skipped with -short")
+	}
+	pgtest.Reset(t, testDB)
+	return httpapi.NewHandler(links.NewService(pgstore.New(testDB)))
 }
 
 func TestEndToEnd_SaveThenList(t *testing.T) {
